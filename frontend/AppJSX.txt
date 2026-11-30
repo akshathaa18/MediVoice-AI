@@ -1,0 +1,535 @@
+
+import { useEffect, useState } from "react";
+import "./App.css";
+
+const API = "http://127.0.0.1:8000";
+
+function interpretCommand(text) {
+  const value = text.toLowerCase().trim();
+
+  const hasAny = (words) =>
+    words.some((word) => value.includes(word));
+
+  if (hasAny([
+    "billing", "bill", "billinh", "invoice",
+    "ಬಿಲ್", "ಬಿಲ್ಲಿಂಗ್", "बिल", "பில்", "బిల్"
+  ])) {
+    return "billing";
+  }
+
+  if (hasAny([
+    "expiry", "expired", "expiring",
+    "expiry alert", "expiration"
+  ])) {
+    return "expiry";
+  }
+
+  if (hasAny([
+    "stock", "inventory", "quantity", "available",
+    "ಸ್ಟಾಕ್", "स्टॉक", "சரக்கு", "స్టాక్"
+  ])) {
+    return "inventory";
+  }
+
+  if (hasAny([
+    "search", "find", "medicine", "medicines",
+    "tablet", "drug", "ಔಷಧ", "ದवा", "மருந்து", "మందు"
+  ])) {
+    return "search";
+  }
+
+  if (hasAny(["dashboard", "summary", "overview"])) {
+    return "dashboard";
+  }
+
+  return "unknown";
+}
+
+function speak(text) {
+  if (!("speechSynthesis" in window)) return;
+
+  window.speechSynthesis.cancel();
+
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = "en-IN";
+  utterance.rate = 0.95;
+
+  window.speechSynthesis.speak(utterance);
+}
+
+function App() {
+  const [dashboard, setDashboard] = useState(null);
+  const [medicines, setMedicines] = useState([]);
+  const [inventory, setInventory] = useState([]);
+  const [expiry, setExpiry] = useState([]);
+
+  const [searchText, setSearchText] = useState("");
+  const [transcript, setTranscript] = useState("");
+  const [message, setMessage] = useState("Ready to listen");
+  const [listening, setListening] = useState(false);
+  const [activeSection, setActiveSection] = useState("dashboard");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  async function fetchData(endpoint) {
+    const response = await fetch(`${API}${endpoint}`);
+
+    if (!response.ok) {
+      throw new Error(`Request failed: ${response.status}`);
+    }
+
+    return response.json();
+  }
+
+  async function loadDashboard() {
+    try {
+      const data = await fetchData("/api/dashboard");
+      setDashboard(data);
+      setError("");
+    } catch (err) {
+      setError("Cannot connect to backend. Check that FastAPI is running.");
+    }
+  }
+
+  async function loadInventory() {
+    setLoading(true);
+
+    try {
+      const data = await fetchData("/api/inventory");
+      setInventory(data);
+      setActiveSection("inventory");
+      setMessage("Inventory loaded successfully.");
+      speak("Here is your current medicine inventory.");
+      setError("");
+    } catch (err) {
+      setError(err.message);
+      setMessage("Could not load inventory.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function loadExpiry() {
+    setLoading(true);
+
+    try {
+      const data = await fetchData("/api/expiry");
+      setExpiry(data);
+      setActiveSection("expiry");
+      setMessage("Expiry alerts loaded successfully.");
+      speak(`There are ${data.length} expiry alerts.`);
+      setError("");
+    } catch (err) {
+      setError(err.message);
+      setMessage("Could not load expiry alerts.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function searchMedicine(query) {
+    const search = query.trim();
+
+    if (!search) {
+      setMessage("Please enter a medicine name.");
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const data = await fetchData(
+        `/api/medicines?q=${encodeURIComponent(search)}`
+      );
+
+      setMedicines(data);
+      setActiveSection("search");
+      setMessage(
+        data.length
+          ? `${data.length} matching medicines found.`
+          : "No matching medicines found."
+      );
+
+      speak(
+        data.length
+          ? `${data.length} matching medicines found.`
+          : "No matching medicines found."
+      );
+
+      setError("");
+    } catch (err) {
+      setError(err.message);
+      setMessage("Medicine search failed.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleCommand(text) {
+    const category = interpretCommand(text);
+
+    if (category === "dashboard") {
+      await loadDashboard();
+      setActiveSection("dashboard");
+      setMessage("Dashboard refreshed.");
+      speak("Dashboard refreshed.");
+    } else if (category === "inventory") {
+      await loadInventory();
+    } else if (category === "expiry") {
+      await loadExpiry();
+    } else if (category === "search") {
+      const query = text
+        .replace(/search|find|medicine|medicines|tablet|drug/gi, "")
+        .trim();
+
+      if (query) {
+        setSearchText(query);
+        await searchMedicine(query);
+      } else {
+        setActiveSection("search");
+        setMessage("Enter the medicine name to search.");
+        speak("Please enter the medicine name.");
+      }
+    } else if (category === "billing") {
+      setActiveSection("billing");
+      setMessage(
+        "Billing screen selected. Actual bill generation is not connected yet."
+      );
+      speak("Billing screen selected. Bill generation is not available yet.");
+    } else {
+      setMessage("Command not recognized. Please try again.");
+      speak("Sorry, I could not understand that command.");
+    }
+  }
+
+  function startListening() {
+    const SpeechRecognition =
+      window.SpeechRecognition ||
+      window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      setMessage("Speech recognition is unavailable. Try Microsoft Edge.");
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+
+    recognition.lang = "en-IN";
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 3;
+
+    recognition.onstart = () => {
+      setListening(true);
+      setMessage("Listening. Please speak.");
+    };
+
+    recognition.onresult = async (event) => {
+      const result = event.results[0];
+      const recognizedText = result[0].transcript;
+
+      setTranscript(recognizedText);
+      await handleCommand(recognizedText);
+    };
+
+    recognition.onerror = (event) => {
+      setListening(false);
+      setMessage(`Voice error: ${event.error}. Please try again.`);
+    };
+
+    recognition.onend = () => {
+      setListening(false);
+    };
+
+    try {
+      recognition.start();
+    } catch (err) {
+      setListening(false);
+      setMessage("Could not start microphone. Please try again.");
+    }
+  }
+
+  useEffect(() => {
+    loadDashboard();
+  }, []);
+
+  return (
+    <div className="app">
+      <header className="header">
+        <div className="brand">
+          <div className="logo">M</div>
+          <div>
+            <h2>MediVoice AI</h2>
+            <p>Smart Pharmacy Assistant</p>
+          </div>
+        </div>
+
+        <span className="status">● System Online</span>
+      </header>
+
+      <main className="dashboard">
+        <section className="welcome">
+          <h1>Welcome to MediVoice AI</h1>
+          <p>Manage pharmacy operations using your voice.</p>
+        </section>
+
+        {error && <div className="error-message">{error}</div>}
+
+        <section className="stats-grid">
+          <div className="stat-card">
+            <span>💊</span>
+            <p>Total Medicines</p>
+            <h2>{dashboard?.total_medicines ?? "..."}</h2>
+          </div>
+
+          <div className="stat-card">
+            <span>📦</span>
+            <p>Available Stock</p>
+            <h2>{dashboard?.available_stock ?? "..."}</h2>
+          </div>
+
+          <div className="stat-card">
+            <span>⚠️</span>
+            <p>Low Stock Medicines</p>
+            <h2>{dashboard?.low_stock_medicines ?? "..."}</h2>
+          </div>
+
+          <div className="stat-card">
+            <span>⏰</span>
+            <p>Expiring Batches</p>
+            <h2>{dashboard?.expiring_batches ?? "..."}</h2>
+          </div>
+
+          <div className="stat-card">
+            <span>🧾</span>
+            <p>Today's Sales</p>
+            <h2>
+              ₹{Number(dashboard?.sales_today ?? 0).toFixed(2)}
+            </h2>
+          </div>
+        </section>
+
+        <section className="voice-card">
+          <h2>Voice Assistant</h2>
+          <p>Speak naturally in English or try mixed-language commands.</p>
+
+          <button
+            className="mic-button"
+            type="button"
+            onClick={startListening}
+            disabled={listening}
+          >
+            {listening ? "..." : "🎙️"}
+          </button>
+
+          <h3>{listening ? "Listening..." : "Tap to speak"}</h3>
+          <p>{message}</p>
+
+          {transcript && (
+            <div className="transcript">
+              <strong>Recognized speech:</strong>
+              <p>{transcript}</p>
+            </div>
+          )}
+
+          <p className="voice-hint">
+            Try: "Show stock", "Expiry alerts",
+            "Search Paracetamol", or "Open billing".
+          </p>
+        </section>
+
+        <section className="features">
+          <button
+            className="feature"
+            onClick={() => setActiveSection("dashboard")}
+          >
+            <span>📊</span>
+            <h3>Dashboard</h3>
+            <p>View pharmacy summary.</p>
+          </button>
+
+          <button
+            className="feature"
+            onClick={() => setActiveSection("search")}
+          >
+            <span>💊</span>
+            <h3>Medicine Search</h3>
+            <p>Find medicines by name or composition.</p>
+          </button>
+
+          <button
+            className="feature"
+            onClick={loadInventory}
+          >
+            <span>📦</span>
+            <h3>Inventory</h3>
+            <p>View available batches and stock.</p>
+          </button>
+
+          <button
+            className="feature"
+            onClick={loadExpiry}
+          >
+            <span>⏰</span>
+            <h3>Expiry Alerts</h3>
+            <p>View expired and expiring batches.</p>
+          </button>
+
+          <button
+            className="feature"
+            onClick={() => setActiveSection("billing")}
+          >
+            <span>🧾</span>
+            <h3>Billing</h3>
+            <p>Billing screen prototype.</p>
+          </button>
+        </section>
+
+        {activeSection === "search" && (
+          <section className="data-card">
+            <h2>Medicine Search</h2>
+
+            <form
+              className="search-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                searchMedicine(searchText);
+              }}
+            >
+              <input
+                value={searchText}
+                onChange={(event) => setSearchText(event.target.value)}
+                placeholder="Enter medicine name or composition"
+              />
+              <button type="submit">Search</button>
+            </form>
+
+            {medicines.length > 0 ? (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Medicine</th>
+                      <th>Brand</th>
+                      <th>Composition</th>
+                      <th>Strength</th>
+                      <th>Manufacturer</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {medicines.map((item) => (
+                      <tr key={item.id}>
+                        <td>{item.medicine_name}</td>
+                        <td>{item.brand_name}</td>
+                        <td>{item.composition}</td>
+                        <td>{item.strength}</td>
+                        <td>{item.manufacturer || "N/A"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p>No search results to display yet.</p>
+            )}
+          </section>
+        )}
+
+        {activeSection === "inventory" && (
+          <section className="data-card">
+            <h2>Medicine Inventory</h2>
+
+            {loading ? (
+              <p>Loading inventory...</p>
+            ) : inventory.length === 0 ? (
+              <p>No inventory records found.</p>
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Medicine</th>
+                      <th>Batch</th>
+                      <th>Quantity</th>
+                      <th>MRP</th>
+                      <th>Expiry</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {inventory.map((item, index) => (
+                      <tr key={`${item.medicine_id}-${index}`}>
+                        <td>{item.medicine_name}</td>
+                        <td>{item.batch_number}</td>
+                        <td>{item.quantity_remaining}</td>
+                        <td>₹{item.mrp}</td>
+                        <td>
+                          {String(item.expiry_date).slice(0, 10)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
+
+        {activeSection === "expiry" && (
+          <section className="data-card">
+            <h2>Expiry Alerts</h2>
+
+            {loading ? (
+              <p>Loading expiry alerts...</p>
+            ) : expiry.length === 0 ? (
+              <p>No expiry alerts found.</p>
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Medicine</th>
+                      <th>Batch</th>
+                      <th>Quantity</th>
+                      <th>Expiry Date</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {expiry.map((item, index) => (
+                      <tr key={`${item.batch_number}-${index}`}>
+                        <td>{item.medicine_name}</td>
+                        <td>{item.batch_number}</td>
+                        <td>{item.quantity_remaining}</td>
+                        <td>{String(item.expiry_date).slice(0, 10)}</td>
+                        <td>{item.alert}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
+
+        {activeSection === "billing" && (
+          <section className="data-card">
+            <h2>Billing</h2>
+            <p>
+              Billing interface is not connected to actual sales yet.
+              No bill has been created.
+            </p>
+          </section>
+        )}
+
+        <button
+          className="refresh-button"
+          onClick={loadDashboard}
+        >
+          Refresh Dashboard
+        </button>
+      </main>
+    </div>
+  );
+}
+
+export default App;
