@@ -1,0 +1,765 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MediVoice AI</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f1f6f4;
+  color: #20342d;
+}
+
+header {
+  background: #176b57;
+  color: white;
+  padding: 20px;
+  text-align: center;
+}
+
+header h1 { margin: 0; }
+
+main {
+  max-width: 900px;
+  width: 92%;
+  margin: 25px auto;
+}
+
+.card {
+  background: white;
+  padding: 20px;
+  margin-bottom: 18px;
+  border-radius: 12px;
+  border: 1px solid #dce8e2;
+}
+
+.center { text-align: center; }
+
+#mic {
+  width: 125px;
+  height: 125px;
+  border-radius: 50%;
+  font-size: 42px;
+  background: #176b57;
+  color: white;
+  border: 0;
+  cursor: pointer;
+  margin: 20px auto;
+  display: block;
+}
+
+#mic.listening {
+  background: #c0392b;
+  animation: pulse 1.5s infinite;
+}
+
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 rgba(192,57,43,.4); }
+  70% { box-shadow: 0 0 0 16px rgba(192,57,43,0); }
+  100% { box-shadow: 0 0 0 0 rgba(192,57,43,0); }
+}
+
+#status {
+  font-weight: bold;
+  color: #176b57;
+  font-size: 17px;
+}
+
+#heard, #reply {
+  padding: 14px;
+  border-radius: 8px;
+  margin-top: 12px;
+  background: #f1f7f4;
+  overflow-wrap: anywhere;
+  min-height: 45px;
+}
+
+#reply {
+  background: #e5f4eb;
+  color: #176b57;
+}
+
+.small {
+  color: #687a72;
+  font-size: 13px;
+}
+
+button {
+  padding: 10px 15px;
+  border: none;
+  border-radius: 7px;
+  background: #176b57;
+  color: white;
+  cursor: pointer;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+th, td {
+  text-align: left;
+  padding: 11px 8px;
+  border-bottom: 1px solid #e3ebe6;
+}
+
+th { background: #f1f7f4; }
+
+.table-wrap { overflow-x: auto; }
+
+.total {
+  text-align: right;
+  font-size: 21px;
+  font-weight: bold;
+  color: #176b57;
+  margin-top: 15px;
+}
+
+footer {
+  text-align: center;
+  padding: 20px;
+  color: #687a72;
+  font-size: 12px;
+}
+
+@media(max-width: 550px) {
+  th, td { padding: 8px 5px; }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>🎙 MediVoice AI</h1>
+  <p>Your voice-powered pharmacy assistant</p>
+</header>
+
+<main>
+
+  <section class="card center">
+    <h2>Voice Assistant</h2>
+
+    <p class="small">
+      Press the microphone once. Speak naturally.
+      MediVoice will detect when you finish speaking.
+    </p>
+
+    <button id="mic" type="button">🎤</button>
+
+    <div id="status">Press the microphone to start.</div>
+
+    <p class="small" id="language">
+      Detected language: Waiting for speech
+    </p>
+
+    <div id="heard">
+      Your recognized words will appear here.
+    </div>
+
+    <div id="reply">
+      Hello! Say "Add bill" to begin.
+    </div>
+
+    <p class="small">
+      Try: Add bill → Add six Paracetamol →
+      Add Cetirizine → Show bill → Generate bill
+    </p>
+
+    <p class="small">
+      You must explicitly say "Confirm bill" to save an invoice.
+    </p>
+  </section>
+
+  <section class="card">
+    <h2>🧾 Current Bill</h2>
+    <p id="billStatus" class="small">Loading...</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Medicine</th>
+            <th>Quantity</th>
+            <th>Price</th>
+            <th>Amount</th>
+          </tr>
+        </thead>
+        <tbody id="cartBody">
+          <tr><td colspan="4">No medicines added.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="total" id="billTotal">Total: ₹0.00</div>
+  </section>
+
+  <section class="card">
+    <h2>📦 Medicine Stock</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Medicine</th>
+            <th>Quantity</th>
+            <th>Price</th>
+            <th>Expiry</th>
+          </tr>
+        </thead>
+        <tbody id="inventoryBody">
+          <tr><td colspan="4">Loading...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>📚 Generated Invoices</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Invoice</th>
+            <th>Date</th>
+            <th>Total</th>
+          </tr>
+        </thead>
+        <tbody id="billsBody">
+          <tr><td colspan="3">No invoices yet.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  MediVoice AI | Voice-operated pharmacy billing demo
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+
+let shouldListen = false;
+let processing = false;
+let speaking = false;
+
+let stream = null;
+let audioContext = null;
+let analyser = null;
+let recorder = null;
+let audioChunks = [];
+let monitorTimer = null;
+
+let speechStarted = false;
+let lastVoiceAt = 0;
+let speechStartAt = 0;
+
+const SILENCE_LIMIT = 1400;
+const MAX_SPEECH_TIME = 12000;
+const SOUND_THRESHOLD = 0.018;
+
+function status(message) {
+  $('status').textContent = message;
+}
+
+function showReply(message, error = false) {
+  $('reply').textContent = message;
+  $('reply').style.color = error ? '#c0392b' : '#176b57';
+}
+
+function money(value) {
+  return '₹' + Number(value || 0).toFixed(2);
+}
+
+// --------------------------------------------------
+// TEXT TO SPEECH
+// --------------------------------------------------
+
+function speak(message) {
+  return new Promise(resolve => {
+    if (!('speechSynthesis' in window)) {
+      resolve();
+      return;
+    }
+
+    window.speechSynthesis.cancel();
+
+    speaking = true;
+
+    const utterance = new SpeechSynthesisUtterance(message);
+    utterance.lang = 'en-IN';
+    utterance.rate = 0.95;
+
+    utterance.onend = () => {
+      speaking = false;
+      resolve();
+    };
+
+    utterance.onerror = () => {
+      speaking = false;
+      resolve();
+    };
+
+    window.speechSynthesis.speak(utterance);
+  });
+}
+
+// --------------------------------------------------
+// SEND RECOGNIZED TEXT TO BILLING BACKEND
+// --------------------------------------------------
+
+async function sendCommand(text, languageCode) {
+  const response = await fetch('/api/command', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      text: text,
+      lang: languageCode
+    })
+  });
+
+  if (!response.ok) {
+    throw new Error('Command request failed.');
+  }
+
+  const data = await response.json();
+
+  const message = data.reply || 'Command completed.';
+
+  showReply(message, Boolean(data.error));
+
+  await refreshAll();
+
+  status(data.error ? 'Please try again.' : 'Command processed.');
+
+  await speak(message);
+}
+
+// --------------------------------------------------
+// WHISPER TRANSCRIPTION
+// --------------------------------------------------
+
+async function transcribeAudio(blob) {
+  if (!blob || blob.size < 1000) {
+    showReply('I could not capture enough audio. Please speak again.', true);
+    return;
+  }
+
+  status('Sending your voice to Whisper...');
+
+  const formData = new FormData();
+
+  formData.append('file', blob, 'command.webm');
+
+  const response = await fetch('/api/transcribe', {
+    method: 'POST',
+    body: formData
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error('Whisper error: ' + errorText);
+  }
+
+  const data = await response.json();
+
+  const recognizedText = (data.text || '').trim();
+
+  if (!recognizedText) {
+    $('heard').textContent = 'No clear speech detected.';
+    showReply('I could not understand that. Please try again.', true);
+    return;
+  }
+
+  $('heard').textContent = recognizedText;
+
+  $('language').textContent =
+    'Detected language: ' +
+    (data.language_name || data.language || 'Unknown');
+
+  status('Recognized: ' + recognizedText);
+
+  const languageCode = {
+    en: 'en-IN',
+    hi: 'hi-IN',
+    kn: 'kn-IN',
+    ta: 'ta-IN',
+    te: 'te-IN'
+  }[data.language] || 'en-IN';
+
+  await sendCommand(recognizedText, languageCode);
+}
+
+// --------------------------------------------------
+// PROCESS ONE COMPLETE UTTERANCE
+// --------------------------------------------------
+
+async function processRecording(blob) {
+  if (processing) return;
+
+  processing = true;
+
+  try {
+    await transcribeAudio(blob);
+  } catch (error) {
+    console.error(error);
+    showReply(error.message || 'Transcription failed.', true);
+    status('Transcription error. Check the backend terminal.');
+  } finally {
+    processing = false;
+
+    if (shouldListen && !speaking) {
+      setTimeout(startCapture, 500);
+    }
+  }
+}
+
+// --------------------------------------------------
+// AUDIO RECORDING
+// --------------------------------------------------
+
+function getAudioLevel() {
+  const values = new Uint8Array(analyser.fftSize);
+  analyser.getByteTimeDomainData(values);
+
+  let sum = 0;
+
+  for (let i = 0; i < values.length; i++) {
+    const normalized = (values[i] - 128) / 128;
+    sum += normalized * normalized;
+  }
+
+  return Math.sqrt(sum / values.length);
+}
+
+function startCapture() {
+  if (!shouldListen || processing || speaking || !stream) return;
+
+  if (recorder && recorder.state !== 'inactive') return;
+
+  audioChunks = [];
+  speechStarted = false;
+  lastVoiceAt = 0;
+  speechStartAt = 0;
+
+  let mimeType = '';
+
+  if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
+    mimeType = 'audio/webm;codecs=opus';
+  } else if (MediaRecorder.isTypeSupported('audio/webm')) {
+    mimeType = 'audio/webm';
+  }
+
+  recorder = mimeType
+    ? new MediaRecorder(stream, { mimeType })
+    : new MediaRecorder(stream);
+
+  recorder.ondataavailable = event => {
+    if (event.data && event.data.size > 0) {
+      audioChunks.push(event.data);
+    }
+  };
+
+  recorder.onstop = async () => {
+    clearInterval(monitorTimer);
+
+    const hadSpeech = speechStarted;
+
+    const blob = new Blob(audioChunks, {
+      type: recorder.mimeType || 'audio/webm'
+    });
+
+    audioChunks = [];
+
+    if (!shouldListen) return;
+
+    if (!hadSpeech) {
+      setTimeout(startCapture, 300);
+      return;
+    }
+
+    await processRecording(blob);
+  };
+
+  recorder.start(250);
+
+  status('Listening... Speak your command.');
+
+  monitorTimer = setInterval(() => {
+    if (!recorder || recorder.state !== 'recording') return;
+
+    const level = getAudioLevel();
+    const now = Date.now();
+
+    if (level > SOUND_THRESHOLD) {
+      if (!speechStarted) {
+        speechStarted = true;
+        speechStartAt = now;
+      }
+
+      lastVoiceAt = now;
+    }
+
+    if (!speechStarted) return;
+
+    const speechDuration = now - speechStartAt;
+    const silenceDuration = now - lastVoiceAt;
+
+    if (
+      silenceDuration > SILENCE_LIMIT ||
+      speechDuration > MAX_SPEECH_TIME
+    ) {
+      status('Speech captured. Processing...');
+      recorder.stop();
+    }
+  }, 100);
+}
+
+// --------------------------------------------------
+// START MICROPHONE
+// --------------------------------------------------
+
+async function startListening() {
+  try {
+    status('Requesting microphone permission...');
+
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true
+      }
+    });
+
+    const AudioContextClass =
+      window.AudioContext || window.webkitAudioContext;
+
+    audioContext = new AudioContextClass();
+
+    const source = audioContext.createMediaStreamSource(stream);
+
+    analyser = audioContext.createAnalyser();
+    analyser.fftSize = 2048;
+
+    source.connect(analyser);
+
+    shouldListen = true;
+
+    $('mic').classList.add('listening');
+    $('mic').textContent = '⏹';
+
+    startCapture();
+
+  } catch (error) {
+    console.error(error);
+
+    shouldListen = false;
+
+    status('Microphone permission or device error.');
+
+    showReply(
+      'Please allow microphone access in Chrome and try again.',
+      true
+    );
+
+    stopAudio();
+  }
+}
+
+// --------------------------------------------------
+// STOP MICROPHONE
+// --------------------------------------------------
+
+function stopAudio() {
+  clearInterval(monitorTimer);
+
+  if (recorder && recorder.state !== 'inactive') {
+    recorder.stop();
+  }
+
+  if (stream) {
+    stream.getTracks().forEach(track => track.stop());
+    stream = null;
+  }
+
+  if (audioContext) {
+    audioContext.close().catch(console.error);
+    audioContext = null;
+  }
+
+  analyser = null;
+  recorder = null;
+}
+
+function stopListening() {
+  shouldListen = false;
+
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
+
+  speaking = false;
+
+  stopAudio();
+
+  $('mic').classList.remove('listening');
+  $('mic').textContent = '🎤';
+
+  status('Listening stopped.');
+}
+
+// --------------------------------------------------
+// MICROPHONE BUTTON
+// --------------------------------------------------
+
+$('mic').addEventListener('click', async () => {
+  if (shouldListen) {
+    stopListening();
+    return;
+  }
+
+  if (processing) {
+    status('Please wait for the current command to finish.');
+    return;
+  }
+
+  await startListening();
+});
+
+// --------------------------------------------------
+// CURRENT BILL
+// --------------------------------------------------
+
+function renderCart(cart, total) {
+  const body = $('cartBody');
+  body.replaceChildren();
+
+  if (!cart || cart.length === 0) {
+    const row = body.insertRow();
+    const cell = row.insertCell();
+
+    cell.colSpan = 4;
+    cell.textContent = 'No medicines added.';
+
+    $('billTotal').textContent = 'Total: ₹0.00';
+    return;
+  }
+
+  cart.forEach(item => {
+    const row = body.insertRow();
+
+    row.insertCell().textContent = item.name;
+    row.insertCell().textContent = item.qty;
+    row.insertCell().textContent = money(item.price);
+    row.insertCell().textContent =
+      money(item.qty * item.price);
+  });
+
+  $('billTotal').textContent = 'Total: ' + money(total);
+}
+
+// --------------------------------------------------
+// INVENTORY
+// --------------------------------------------------
+
+async function refreshInventory() {
+  const response = await fetch('/api/inventory');
+
+  if (!response.ok) {
+    throw new Error('Inventory request failed.');
+  }
+
+  const data = await response.json();
+
+  renderCart(data.cart, data.total);
+
+  $('billStatus').textContent = data.bill_open
+    ? 'A bill is currently open.'
+    : 'No active bill. Say "Add bill" to begin.';
+
+  const body = $('inventoryBody');
+  body.replaceChildren();
+
+  (data.medicines || []).forEach(item => {
+    const row = body.insertRow();
+
+    row.insertCell().textContent = item.name;
+    row.insertCell().textContent = item.qty;
+    row.insertCell().textContent = money(item.price);
+    row.insertCell().textContent = item.expiry;
+  });
+
+  if (!data.medicines || data.medicines.length === 0) {
+    const row = body.insertRow();
+    const cell = row.insertCell();
+
+    cell.colSpan = 4;
+    cell.textContent = 'No medicines available.';
+  }
+}
+
+// --------------------------------------------------
+// GENERATED INVOICES
+// --------------------------------------------------
+
+async function refreshBills() {
+  const response = await fetch('/api/bills');
+
+  if (!response.ok) {
+    throw new Error('Invoice request failed.');
+  }
+
+  const data = await response.json();
+
+  const body = $('billsBody');
+  body.replaceChildren();
+
+  if (!data.bills || data.bills.length === 0) {
+    const row = body.insertRow();
+    const cell = row.insertCell();
+
+    cell.colSpan = 3;
+    cell.textContent = 'No invoices generated yet.';
+    return;
+  }
+
+  data.bills.forEach(bill => {
+    const row = body.insertRow();
+
+    row.insertCell().textContent = bill.invoice_no;
+    row.insertCell().textContent = bill.created_at;
+    row.insertCell().textContent = money(bill.total);
+  });
+}
+
+// --------------------------------------------------
+// REFRESH DASHBOARD
+// --------------------------------------------------
+
+async function refreshAll() {
+  try {
+    await Promise.all([
+      refreshInventory(),
+      refreshBills()
+    ]);
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+refreshAll();
+</script>
+
+</body>
+</html>
