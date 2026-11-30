@@ -22,7 +22,7 @@ DB = os.getenv("DB_PATH", "pharmacy.db")
 
 app = FastAPI(title="MediVoice AI")
 
-WHISPER_MODEL_SIZE = "small"
+WHISPER_MODEL_SIZE = "base"
 MAX_AUDIO_BYTES = 20 * 1024 * 1024
 
 _whisper_model = None

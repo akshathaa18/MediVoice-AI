@@ -280,9 +280,7 @@ function money(value) {
   return '₹' + Number(value || 0).toFixed(2);
 }
 
-// --------------------------------------------------
 // TEXT TO SPEECH
-// --------------------------------------------------
 
 function speak(message) {
   return new Promise(resolve => {
@@ -292,7 +290,6 @@ function speak(message) {
     }
 
     window.speechSynthesis.cancel();
-
     speaking = true;
 
     const utterance = new SpeechSynthesisUtterance(message);
@@ -313,9 +310,7 @@ function speak(message) {
   });
 }
 
-// --------------------------------------------------
-// SEND RECOGNIZED TEXT TO BILLING BACKEND
-// --------------------------------------------------
+// SEND COMMAND TO BACKEND
 
 async function sendCommand(text, languageCode) {
   const response = await fetch('/api/command', {
@@ -334,7 +329,6 @@ async function sendCommand(text, languageCode) {
   }
 
   const data = await response.json();
-
   const message = data.reply || 'Command completed.';
 
   showReply(message, Boolean(data.error));
@@ -346,9 +340,7 @@ async function sendCommand(text, languageCode) {
   await speak(message);
 }
 
-// --------------------------------------------------
 // WHISPER TRANSCRIPTION
-// --------------------------------------------------
 
 async function transcribeAudio(blob) {
   if (!blob || blob.size < 1000) {
@@ -359,7 +351,6 @@ async function transcribeAudio(blob) {
   status('Sending your voice to Whisper...');
 
   const formData = new FormData();
-
   formData.append('file', blob, 'command.webm');
 
   const response = await fetch('/api/transcribe', {
@@ -373,7 +364,6 @@ async function transcribeAudio(blob) {
   }
 
   const data = await response.json();
-
   const recognizedText = (data.text || '').trim();
 
   if (!recognizedText) {
@@ -401,9 +391,7 @@ async function transcribeAudio(blob) {
   await sendCommand(recognizedText, languageCode);
 }
 
-// --------------------------------------------------
-// PROCESS ONE COMPLETE UTTERANCE
-// --------------------------------------------------
+// PROCESS RECORDING
 
 async function processRecording(blob) {
   if (processing) return;
@@ -425,9 +413,7 @@ async function processRecording(blob) {
   }
 }
 
-// --------------------------------------------------
 // AUDIO RECORDING
-// --------------------------------------------------
 
 function getAudioLevel() {
   const values = new Uint8Array(analyser.fftSize);
@@ -465,19 +451,24 @@ function startCapture() {
     ? new MediaRecorder(stream, { mimeType })
     : new MediaRecorder(stream);
 
-  recorder.ondataavailable = event => {
+  // Keep a stable reference to avoid the null recorder error.
+  const activeRecorder = recorder;
+  const recordedMimeType =
+    activeRecorder.mimeType || mimeType || 'audio/webm';
+
+  activeRecorder.ondataavailable = event => {
     if (event.data && event.data.size > 0) {
       audioChunks.push(event.data);
     }
   };
 
-  recorder.onstop = async () => {
+  activeRecorder.onstop = async () => {
     clearInterval(monitorTimer);
 
     const hadSpeech = speechStarted;
 
     const blob = new Blob(audioChunks, {
-      type: recorder.mimeType || 'audio/webm'
+      type: recordedMimeType
     });
 
     audioChunks = [];
@@ -492,7 +483,7 @@ function startCapture() {
     await processRecording(blob);
   };
 
-  recorder.start(250);
+  activeRecorder.start(250);
 
   status('Listening... Speak your command.');
 
@@ -526,9 +517,7 @@ function startCapture() {
   }, 100);
 }
 
-// --------------------------------------------------
 // START MICROPHONE
-// --------------------------------------------------
 
 async function startListening() {
   try {
@@ -565,7 +554,6 @@ async function startListening() {
     console.error(error);
 
     shouldListen = false;
-
     status('Microphone permission or device error.');
 
     showReply(
@@ -577,9 +565,7 @@ async function startListening() {
   }
 }
 
-// --------------------------------------------------
 // STOP MICROPHONE
-// --------------------------------------------------
 
 function stopAudio() {
   clearInterval(monitorTimer);
@@ -619,9 +605,7 @@ function stopListening() {
   status('Listening stopped.');
 }
 
-// --------------------------------------------------
 // MICROPHONE BUTTON
-// --------------------------------------------------
 
 $('mic').addEventListener('click', async () => {
   if (shouldListen) {
@@ -637,9 +621,7 @@ $('mic').addEventListener('click', async () => {
   await startListening();
 });
 
-// --------------------------------------------------
 // CURRENT BILL
-// --------------------------------------------------
 
 function renderCart(cart, total) {
   const body = $('cartBody');
@@ -669,9 +651,7 @@ function renderCart(cart, total) {
   $('billTotal').textContent = 'Total: ' + money(total);
 }
 
-// --------------------------------------------------
 // INVENTORY
-// --------------------------------------------------
 
 async function refreshInventory() {
   const response = await fetch('/api/inventory');
@@ -709,9 +689,7 @@ async function refreshInventory() {
   }
 }
 
-// --------------------------------------------------
 // GENERATED INVOICES
-// --------------------------------------------------
 
 async function refreshBills() {
   const response = await fetch('/api/bills');
@@ -743,9 +721,7 @@ async function refreshBills() {
   });
 }
 
-// --------------------------------------------------
 // REFRESH DASHBOARD
-// --------------------------------------------------
 
 async function refreshAll() {
   try {
