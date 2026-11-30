@@ -1,0 +1,437 @@
+
+import { useState } from "react";
+import "./App.css";
+
+// Supported languages
+const languages = [
+  { code: "en-IN", name: "English", replies: {
+    ready: "MediVoice AI is ready. Tap the microphone and speak.",
+    listening: "I am listening. Please speak.",
+    error: "I could not understand. Please try again.",
+    search: "Opening medicine search.",
+    stock: "Opening stock management.",
+    billing: "Opening billing.",
+    unknown: "Sorry, I could not understand that command.",
+    selected: "Your selection has been confirmed."
+  }},
+  { code: "kn-IN", name: "Kannada", replies: {
+    ready: "ಮೆಡಿವಾಯ್ಸ್ ಎಐ ಸಿದ್ಧವಾಗಿದೆ. ಮೈಕ್ರೊಫೋನ್ ಒತ್ತಿ ಮಾತನಾಡಿ.",
+    listening: "ನಾನು ಕೇಳುತ್ತಿದ್ದೇನೆ. ದಯವಿಟ್ಟು ಮಾತನಾಡಿ.",
+    error: "ಅರ್ಥಮಾಡಿಕೊಳ್ಳಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+    search: "ಔಷಧ ಹುಡುಕಾಟ ತೆರೆಯಲಾಗುತ್ತಿದೆ.",
+    stock: "ಸ್ಟಾಕ್ ನಿರ್ವಹಣೆ ತೆರೆಯಲಾಗುತ್ತಿದೆ.",
+    billing: "ಬಿಲ್ಲಿಂಗ್ ತೆರೆಯಲಾಗುತ್ತಿದೆ.",
+    unknown: "ಕ್ಷಮಿಸಿ, ಆಜ್ಞೆಯನ್ನು ಅರ್ಥಮಾಡಿಕೊಳ್ಳಲಾಗಲಿಲ್ಲ.",
+    selected: "ನಿಮ್ಮ ಆಯ್ಕೆಯನ್ನು ದೃಢೀಕರಿಸಲಾಗಿದೆ."
+  }},
+  { code: "hi-IN", name: "Hindi", replies: {
+    ready: "मेडीवॉइस एआई तैयार है। माइक्रोफ़ोन दबाकर बोलें।",
+    listening: "मैं सुन रहा हूँ। कृपया बोलें।",
+    error: "समझ नहीं आया। कृपया फिर से कोशिश करें।",
+    search: "दवा खोज खोली जा रही है।",
+    stock: "स्टॉक प्रबंधन खोला जा रहा है।",
+    billing: "बिलिंग खोली जा रही है।",
+    unknown: "क्षमा करें, आपका आदेश समझ नहीं आया।",
+    selected: "आपका चयन पुष्टि कर दिया गया है।"
+  }},
+  { code: "ta-IN", name: "Tamil", replies: {
+    ready: "மெடிவாய்ஸ் ஏஐ தயாராக உள்ளது. மைக்ரோஃபோனை அழுத்திப் பேசுங்கள்.",
+    listening: "நான் கேட்டுக்கொண்டிருக்கிறேன். பேசுங்கள்.",
+    error: "புரிந்துகொள்ள முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+    search: "மருந்து தேடல் திறக்கப்படுகிறது.",
+    stock: "சரக்கு மேலாண்மை திறக்கப்படுகிறது.",
+    billing: "பில்லிங் திறக்கப்படுகிறது.",
+    unknown: "மன்னிக்கவும், உங்கள் கட்டளையைப் புரிந்துகொள்ள முடியவில்லை.",
+    selected: "உங்கள் தேர்வு உறுதிப்படுத்தப்பட்டது."
+  }},
+  { code: "te-IN", name: "Telugu", replies: {
+    ready: "మెడివాయిస్ ఏఐ సిద్ధంగా ఉంది. మైక్రోఫోన్ నొక్కి మాట్లాడండి.",
+    listening: "నేను వింటున్నాను. దయచేసి మాట్లాడండి.",
+    error: "అర్థం కాలేదు. దయచేసి మళ్లీ ప్రయత్నించండి.",
+    search: "మందుల శోధన తెరవబడుతోంది.",
+    stock: "స్టాక్ నిర్వహణ తెరవబడుతోంది.",
+    billing: "బిల్లింగ్ తెరవబడుతోంది.",
+    unknown: "క్షమించండి, మీ ఆదేశం అర్థం కాలేదు.",
+    selected: "మీ ఎంపిక నిర్ధారించబడింది."
+  }}
+];
+
+// Speak a message using an available browser voice
+function speak(text, languageCode) {
+  if (!("speechSynthesis" in window)) {
+    return;
+  }
+
+  window.speechSynthesis.cancel();
+
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = languageCode;
+  utterance.rate = 0.9;
+  utterance.pitch = 1;
+
+  const voices = window.speechSynthesis.getVoices();
+  const languagePrefix = languageCode.split("-")[0];
+
+  const matchingVoice = voices.find(
+    (voice) => voice.lang.toLowerCase() === languageCode.toLowerCase()
+  ) || voices.find(
+    (voice) => voice.lang.toLowerCase().startsWith(languagePrefix)
+  );
+
+  if (matchingVoice) {
+    utterance.voice = matchingVoice;
+  }
+
+  window.speechSynthesis.speak(utterance);
+}
+
+// Interpret recognized commands
+function interpretCommand(text) {
+  const normalized = text
+    .toLowerCase()
+    .replace(/[.,!?]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  // English commands
+  const hasBilling =
+    /\b(bill|billing|billinh|invoice)\b/.test(normalized);
+
+  const hasOpen =
+    /\b(open|show|display)\b/.test(normalized);
+
+  const hasGenerate =
+    /\b(generate|create|make|prepare)\b/.test(normalized);
+
+  const hasSearch =
+    /\b(search|find|finding|look for|look up)\b/.test(normalized);
+
+  const hasMedicine =
+    /\b(medicine|medicines|drug|drugs|tablet|tablets)\b/.test(normalized);
+
+  const hasStock =
+    /\b(stock|inventory|quantity|available)\b/.test(normalized);
+
+  // Common non-English command keywords
+  const billingWords = [
+    "ಬಿಲ್", "ಬಿಲ್ಲಿಂಗ್", "बिल", "बिलिंग",
+    "பில்", "பில்லிங்", "బిల్", "బిల్లింగ్"
+  ];
+
+  const stockWords = [
+    "ಸ್ಟಾಕ್", "स्टॉक", "சரக்கு", "స్టాక్"
+  ];
+
+  const medicineWords = [
+    "ಔಷಧ", "ಔಷಧಿ", "दवा", "दवाई",
+    "மருந்து", "మందు", "మందులు"
+  ];
+
+  const containsAny = (words) =>
+    words.some((word) => normalized.includes(word));
+
+  if (hasBilling || containsAny(billingWords)) {
+    return {
+      category: "BILLING",
+      suggestion: "Billing options",
+      replyKey: "billing",
+      choices: ["Open Billing", "Generate a Bill"]
+    };
+  }
+
+  if (
+    hasSearch ||
+    hasMedicine ||
+    containsAny(medicineWords)
+  ) {
+    return {
+      category: "MEDICINE SEARCH",
+      suggestion: "Search for a medicine",
+      replyKey: "search",
+      choices: ["Medicine Search"]
+    };
+  }
+
+  if (hasStock || containsAny(stockWords)) {
+    return {
+      category: "STOCK MANAGEMENT",
+      suggestion: "Check medicine stock",
+      replyKey: "stock",
+      choices: ["Check Stock"]
+    };
+  }
+
+  return {
+    category: "UNKNOWN",
+    suggestion: "Command not recognized. Please try again.",
+    replyKey: "unknown",
+    choices: []
+  };
+}
+
+function App() {
+  const [language, setLanguage] = useState("en-IN");
+  const [listening, setListening] = useState(false);
+  const [transcript, setTranscript] = useState("");
+  const [alternatives, setAlternatives] = useState([]);
+  const [confidence, setConfidence] = useState(null);
+  const [message, setMessage] = useState("Ready to listen");
+  const [command, setCommand] = useState(null);
+  const [confirmation, setConfirmation] = useState("");
+
+  const selectedLanguage = languages.find(
+    (item) => item.code === language
+  ) || languages[0];
+
+  function changeLanguage(event) {
+    const newLanguage = event.target.value;
+    const selected = languages.find(
+      (item) => item.code === newLanguage
+    );
+
+    setLanguage(newLanguage);
+    setTranscript("");
+    setAlternatives([]);
+    setConfidence(null);
+    setCommand(null);
+    setConfirmation("");
+
+    const readyMessage = selected.replies.ready;
+    setMessage(readyMessage);
+    speak(readyMessage, newLanguage);
+  }
+
+  function startListening() {
+    const SpeechRecognition =
+      window.SpeechRecognition ||
+      window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      setMessage(
+        "Speech recognition is not supported. Please use Microsoft Edge."
+      );
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+
+    recognition.lang = language;
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 3;
+
+    setTranscript("");
+    setAlternatives([]);
+    setConfidence(null);
+    setCommand(null);
+    setConfirmation("");
+
+    setMessage(selectedLanguage.replies.listening);
+    speak(selectedLanguage.replies.listening, language);
+
+    recognition.onstart = () => {
+      setListening(true);
+    };
+
+    recognition.onresult = (event) => {
+      const result = event.results[0];
+      const recognizedText = result[0].transcript;
+
+      const options = Array.from(result).map((item) => ({
+        text: item.transcript,
+        confidence: item.confidence
+      }));
+
+      setTranscript(recognizedText);
+      setAlternatives(options);
+
+      if (typeof result[0].confidence === "number") {
+        setConfidence(result[0].confidence);
+      } else {
+        setConfidence(null);
+      }
+
+      const interpreted = interpretCommand(recognizedText);
+      setCommand(interpreted);
+
+      const reply = selectedLanguage.replies[interpreted.replyKey];
+
+      setMessage(reply);
+      speak(reply, language);
+    };
+
+    recognition.onerror = (event) => {
+      setListening(false);
+
+      const errorMessage = selectedLanguage.replies.error;
+      setMessage("Voice error: " + event.error);
+      speak(errorMessage, language);
+    };
+
+    recognition.onend = () => {
+      setListening(false);
+    };
+
+    try {
+      recognition.start();
+    } catch (error) {
+      setListening(false);
+      setMessage("Could not start microphone. Please try again.");
+    }
+  }
+
+  function confirmCommand(choice) {
+    setConfirmation("Selected: " + choice);
+
+    const reply = selectedLanguage.replies.selected;
+    setMessage(reply);
+    speak(reply, language);
+  }
+
+  function resetAssistant() {
+    setTranscript("");
+    setAlternatives([]);
+    setConfidence(null);
+    setCommand(null);
+    setConfirmation("");
+
+    const readyMessage = selectedLanguage.replies.ready;
+    setMessage(readyMessage);
+    speak(readyMessage, language);
+  }
+
+  return (
+    <div className="app">
+      <header className="header">
+        <div className="brand">
+          <div className="logo">M</div>
+          <div>
+            <h2>MediVoice AI</h2>
+            <p>Smart Pharmacy Assistant</p>
+          </div>
+        </div>
+
+        <span className="status">● System Online</span>
+      </header>
+
+      <main className="dashboard">
+        <section className="welcome">
+          <h1>Welcome to MediVoice AI</h1>
+          <p>
+            Manage your pharmacy operations using your voice.
+          </p>
+        </section>
+
+        <section className="voice-card">
+          <h2>Language Settings</h2>
+          <p>Select your preferred speaking language.</p>
+
+          <select
+            value={language}
+            onChange={changeLanguage}
+            className="language-select"
+          >
+            {languages.map((item) => (
+              <option key={item.code} value={item.code}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+
+          <p>Selected language: {selectedLanguage.name}</p>
+
+          <button
+            className="mic-button"
+            type="button"
+            onClick={startListening}
+            disabled={listening}
+          >
+            {listening ? "Listening..." : "🎙️"}
+          </button>
+
+          <h3>{listening ? "Listening..." : "Tap to speak"}</h3>
+          <p>{message}</p>
+
+          {transcript && (
+            <div className="transcript">
+              <h3>Recognized Speech</h3>
+              <p>{transcript}</p>
+
+              {confidence !== null && (
+                <p>
+                  Confidence: {Math.round(confidence * 100)}%
+                </p>
+              )}
+            </div>
+          )}
+
+          {alternatives.length > 1 && (
+            <div className="transcript">
+              <h3>Other Recognition Results</h3>
+
+              {alternatives.map((item, index) => (
+                <p key={index}>
+                  {index + 1}. {item.text}
+                </p>
+              ))}
+            </div>
+          )}
+
+          {command && (
+            <div className="transcript">
+              <h3>Command Interpretation</h3>
+              <p>Category: {command.category}</p>
+              <p>{command.suggestion}</p>
+
+              {command.choices.map((choice) => (
+                <button
+                  key={choice}
+                  type="button"
+                  onClick={() => confirmCommand(choice)}
+                >
+                  {choice}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {confirmation && (
+            <div className="transcript">
+              <h3>{confirmation}</h3>
+              <p>
+                Prototype selection only.
+                No actual bill or stock update has been performed.
+              </p>
+            </div>
+          )}
+
+          <button type="button" onClick={resetAssistant}>
+            Reset
+          </button>
+        </section>
+
+        <section className="features">
+          <div className="feature">
+            <span>💊</span>
+            <h3>Medicine Search</h3>
+            <p>Find medicines quickly.</p>
+          </div>
+
+          <div className="feature">
+            <span>📦</span>
+            <h3>Stock Management</h3>
+            <p>Check and manage stock.</p>
+          </div>
+
+          <div className="feature">
+            <span>🧾</span>
+            <h3>Billing</h3>
+            <p>Prepare billing commands.</p>
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}
+
+export default App;
