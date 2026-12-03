@@ -1,9 +1,41 @@
+﻿
 services:
-  medivoice:
-    build: .
+  db:
+    image: mysql:8.0
+    container_name: medivoice-db
+    environment:
+      MYSQL_ROOT_PASSWORD: MediVoiceRoot2026!
+      MYSQL_DATABASE: medivoice_db
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-pMediVoiceRoot2026!"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    container_name: medivoice-backend
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: MediVoiceRoot2026!
+      DB_NAME: medivoice_db
     ports:
       - "8000:8000"
-    volumes:
-      - ./data:/app/data
-    environment:
-      DB_PATH: /app/data/pharmacy.db
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    container_name: medivoice-frontend
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+
+volumes:
+  mysql_data:

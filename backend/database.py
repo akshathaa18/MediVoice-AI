@@ -1,14 +1,15 @@
 
+import os
 import mysql.connector
 from mysql.connector import Error
 
 
 DB_CONFIG = {
-    "host": "127.0.0.1",
-    "port": 3306,
-    "user": "root",
-    "password": "",  # Default XAMPP password; change if yours is different
-    "database": "medivoice_db"
+    "host": os.getenv("DB_HOST", "127.0.0.1"),
+    "port": int(os.getenv("DB_PORT", "3306")),
+    "user": os.getenv("DB_USER", "root"),
+    "password": os.getenv("DB_PASSWORD", ""),
+    "database": os.getenv("DB_NAME", "medivoice_db")
 }
 
 
@@ -21,6 +22,7 @@ def initialize_database():
     """Create all 10 MediVoice AI tables."""
 
     connection = None
+    cursor = None
 
     try:
         connection = get_connection()

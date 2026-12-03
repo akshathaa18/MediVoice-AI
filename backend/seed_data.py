@@ -1,12 +1,13 @@
-﻿import mysql.connector
+﻿import os
+import mysql.connector
 from datetime import date, timedelta
 
 config = {
-    "host": "127.0.0.1",
-    "port": 3306,
-    "user": "root",
-    "password": "",
-    "database": "medivoice_db"
+    "host": os.getenv("DB_HOST", "127.0.0.1"),
+    "port": int(os.getenv("DB_PORT", "3306")),
+    "user": os.getenv("DB_USER", "root"),
+    "password": os.getenv("DB_PASSWORD", ""),
+    "database": os.getenv("DB_NAME", "medivoice_db")
 }
 
 connection = mysql.connector.connect(**config)
